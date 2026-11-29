@@ -8,8 +8,9 @@ import { LectureLangToggle, useLectureLang, useTranslated, type LectureLang } fr
 import { findLessonVideos } from "@/lib/classes/video.functions";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { lectures, notes, quizBank, quizSubjects, levels, type Level, type QuizSubject, type Lecture, type Note } from "@/lib/classes/class1-content";
+import { getStudyResumePath, trackStudyProgress, updateStudyResumeLocation } from "@/lib/study-history";
 
 export const Route = createFileRoute("/class1")({
   head: () => ({
@@ -43,6 +44,10 @@ function isBoardSelection(value: unknown): value is BoardKey | "" {
   return value === "" || (typeof value === "string" && Object.prototype.hasOwnProperty.call(boards, value));
 }
 
+function isLevel(value: string | null): value is Level {
+  return value !== null && Object.prototype.hasOwnProperty.call(levels, value);
+}
+
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
@@ -64,7 +69,7 @@ function useStored<T>(key: string, init: T, isValid: (value: unknown) => value i
       localStorage.removeItem(key);
     }
   }, [isValid, key]);
-  const set = (n: T) => { setV(n); localStorage.setItem(key, JSON.stringify(n)); };
+  const set = useCallback((n: T) => { setV(n); localStorage.setItem(key, JSON.stringify(n)); }, [key]);
   return [v, set] as const;
 }
 
@@ -92,15 +97,84 @@ function Index() {
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [submitted, setSubmitted] = useState(false);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const savedBoard = params.get("board");
+    const savedSubject = params.get("subject");
+    const savedTab = params.get("tab");
+    const savedLevel = params.get("level");
+    const savedLesson = params.get("lesson");
+    if (isBoardSelection(savedBoard) && savedBoard) setBoard(savedBoard);
+    const subject = quizSubjects.find((item) => item === savedSubject);
+    if (subject) setQSubject(subject);
+    if (savedTab === "lectures" || savedTab === "notes" || savedTab === "quiz") setTab(savedTab);
+    if (isLevel(savedLevel)) setLevel(savedLevel);
+    const lesson = lectures.find((item) => item.id === savedLesson);
+    if (lesson) {
+      const lessonSubject = quizSubjects.find((item) => item === lesson.subject);
+      if (lessonSubject) setQSubject(lessonSubject);
+      setTab("lectures");
+      setOpen(lesson);
+    }
+  }, [setBoard]);
+
   const questions = qSubject ? quizBank[qSubject][level] : [];
   const qKey = `${qSubject}-${level}`;
   const score = questions.filter((q, i) => answers[i] === q.a).length;
 
-  const openLecture = (l: Lecture) => { setOpen(l); setPractice({}); };
-  const finish = () => { if (open && !done.includes(open.id)) setDone([...done, open.id]); setOpen(null); };
+  const lessonProgress = (lesson: Lecture) => {
+    if (!board) return null;
+    return {
+      activity_key: `class:1:${board}:lesson:${lesson.id}`,
+      title: lesson.title,
+      course: `Class 1 · ${boards[board].name}`,
+      subject: lesson.subject,
+      resume_path: getStudyResumePath({ board, subject: lesson.subject, tab: "lectures", lesson: lesson.id, chapter: null, step: null }),
+    };
+  };
+  useEffect(() => {
+    if (!board || !qSubject || tab !== "quiz") return;
+    const progress = {
+      activity_key: `class:1:${board}:quiz:${qSubject}:${level}`,
+      title: `${qSubject} · ${levels[level].label} quiz`,
+      course: `Class 1 · ${boards[board].name}`,
+      subject: qSubject,
+      resume_path: getStudyResumePath({ board, subject: qSubject, tab: "quiz", level, lesson: null, chapter: null, step: null }),
+    };
+    updateStudyResumeLocation({ board, subject: qSubject, tab: "quiz", level, lesson: null, chapter: null, step: null });
+    trackStudyProgress(progress);
+  }, [board, qSubject, tab, level]);
+
+  const openLecture = (lesson: Lecture) => {
+    setOpen(lesson);
+    setPractice({});
+    const progress = lessonProgress(lesson);
+    if (progress) {
+      updateStudyResumeLocation({ board, subject: lesson.subject, tab: "lectures", lesson: lesson.id, chapter: null, step: null });
+      trackStudyProgress(progress);
+    }
+  };
+  const finish = () => {
+    if (open && !done.includes(open.id)) setDone([...done, open.id]);
+    if (open) {
+      const progress = lessonProgress(open);
+      if (progress) trackStudyProgress(progress, true);
+    }
+    setOpen(null);
+  };
   const submit = () => {
     if (Object.keys(answers).length < questions.length) return alert("Please answer all questions 🙂");
     setSubmitted(true); if (score > (bestAll[qKey] ?? 0)) setBestAll({ ...bestAll, [qKey]: score });
+    if (board && qSubject) {
+      const progress = {
+        activity_key: `class:1:${board}:quiz:${qSubject}:${level}`,
+        title: `${qSubject} · ${levels[level].label} quiz`,
+        course: `Class 1 · ${boards[board].name}`,
+        subject: qSubject,
+        resume_path: getStudyResumePath({ board, subject: qSubject, tab: "quiz", level, lesson: null, chapter: null, step: null }),
+      };
+      trackStudyProgress(progress, true);
+    }
   };
 
   if (!board || !boards[board]) return <><AllCoursesLink /><ClassBoardPicker grade={1} onSelect={setBoard} /></>;
@@ -135,7 +209,7 @@ function Index() {
             ))}
           </div>
           <section className="mt-6 space-y-3 py-6" data-reveal>
-            {board === "cbse" && <PrimaryTextbook key={`${qSubject}-${tab}`} grade={1} subject={qSubject} step={tab === "lectures" ? "lecture" : tab === "notes" ? "pdf" : "quiz"} lang={lang} />}
+            {board === "cbse" && <PrimaryTextbook key={`${qSubject}-${tab}`} grade={1} subject={qSubject} step={tab === "lectures" ? "lecture" : tab === "notes" ? "pdf" : "quiz"} lang={lang} resumeParams={{ board, subject: qSubject, tab }} />}
             {tab === "lectures" && lectures.filter((l) => l.subject === qSubject).map((l, i) => (
               <Button variant="plain" key={l.id} onClick={() => openLecture(l)}
                 data-reveal style={{ ["--reveal-delay" as string]: `${i * 50}ms` }}

@@ -9,7 +9,7 @@ export function HelpWidgetProvider({
   children: ReactNode;
   pathname: string;
 }) {
-  const [open, setOpen] = useState(pathname === "/");
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     if (pathname !== "/") setOpen(false);

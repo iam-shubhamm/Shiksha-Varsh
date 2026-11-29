@@ -52,12 +52,13 @@ function AuthPage() {
         if (error) throw error;
         navigate({ to: "/" });
       } else if (mode === "signup") {
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
           email: email.data, password: fd["password"]!,
           options: { emailRedirectTo: window.location.origin, data: { full_name: fd["name"]!.trim().slice(0, 100) } },
         });
         if (error) throw error;
-        setInfo(t("checkEmail"));
+        if (data.session) navigate({ to: "/" });
+        else setInfo(t("checkEmail"));
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(email.data, { redirectTo: `${window.location.origin}/reset-password` });
         if (error) throw error;

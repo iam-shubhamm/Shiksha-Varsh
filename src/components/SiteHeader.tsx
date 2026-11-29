@@ -1,9 +1,30 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { GraduationCap, Globe, ChevronDown, LogIn, LogOut, Menu, X, LifeBuoy } from "lucide-react";
+import {
+  GraduationCap,
+  Globe,
+  ChevronDown,
+  LogIn,
+  LogOut,
+  Menu,
+  X,
+  History,
+  UserRound,
+  Pencil,
+  LifeBuoy,
+} from "lucide-react";
+import type { Session } from "@supabase/supabase-js";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { LANGS, useT, type Lang } from "@/lib/i18n";
 import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { useHelpWidget } from "@/components/HelpWidgetContext";
+
+type HeaderAccount = {
+  userId: string;
+  email: string;
+  name: string;
+  avatarUrl: string | null;
+};
 
 export function LangSelect() {
   const { lang, setLang, t } = useT();
@@ -29,23 +50,151 @@ export function LangSelect() {
 
 function AuthButton() {
   const { t } = useT();
-  const [email, setEmail] = useState<string | null>(null);
+  const { setOpen: setHelpOpen } = useHelpWidget();
+  const [account, setAccount] = useState<HeaderAccount | null>(null);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const configured = isSupabaseConfigured();
+
   useEffect(() => {
     if (!configured) return;
-    supabase.auth.getSession().then(({ data }) => setEmail(data.session?.user.email ?? null));
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setEmail(s?.user.email ?? null));
-    return () => data.subscription.unsubscribe();
+
+    let active = true;
+    function syncAccount(session: Session | null) {
+      if (!session) {
+        setAccount(null);
+        return;
+      }
+
+      const { user } = session;
+      const metadata = user.user_metadata;
+      const name = typeof metadata["full_name"] === "string" ? metadata["full_name"] : "";
+      const avatarPath = metadata["avatar_path"];
+      setAccount({ userId: user.id, email: user.email ?? "", name, avatarUrl: null });
+
+      if (typeof avatarPath !== "string") return;
+      window.setTimeout(() => {
+        void supabase.storage
+          .from("avatars")
+          .createSignedUrl(avatarPath, 60 * 60 * 24)
+          .then(({ data: avatar, error }) => {
+            if (!active) return;
+            if (error) {
+              console.error("Could not load profile photo.", error);
+              return;
+            }
+            setAccount((current) =>
+              current?.userId === user.id ? { ...current, avatarUrl: avatar.signedUrl } : current,
+            );
+          })
+          .catch((error: unknown) => {
+            if (active) console.error("Could not load profile photo.", error);
+          });
+      }, 0);
+    }
+
+    supabase.auth
+      .getSession()
+      .then(({ data, error }) => {
+        if (error) throw error;
+        if (active) syncAccount(data.session);
+      })
+      .catch((error: unknown) => {
+        if (active) console.error("Could not read the signed-in account.", error);
+      });
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => syncAccount(session));
+    return () => {
+      active = false;
+      data.subscription.unsubscribe();
+    };
   }, [configured]);
-  if (email)
+  if (account)
     return (
-      <button
-        onClick={() => supabase.auth.signOut()}
-        title={email}
-        className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/40 bg-white/15 px-3 text-xs font-semibold text-white hover:bg-white/25"
-      >
-        <LogOut className="h-3.5 w-3.5" /> <span className="hidden sm:inline">{t("logout")}</span>
-      </button>
+      <>
+        <Link
+          to="/history"
+          title="My learning"
+          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/40 bg-white/15 px-3 text-xs font-semibold text-white hover:bg-white/25"
+        >
+          <History className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">My learning</span>
+        </Link>
+        <div
+          className="relative"
+          onMouseEnter={() => setProfileMenuOpen(true)}
+          onMouseLeave={() => setProfileMenuOpen(false)}
+          onFocus={() => setProfileMenuOpen(true)}
+          onBlur={(event) => {
+            const nextTarget = event.relatedTarget;
+            if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
+              setProfileMenuOpen(false);
+            }
+          }}
+        >
+          <button
+            type="button"
+            title={account.email}
+            aria-label={t("navProfile")}
+            aria-expanded={profileMenuOpen}
+            aria-controls="profile-actions"
+            onClick={() => setProfileMenuOpen(true)}
+            className="grid h-9 w-9 place-items-center overflow-hidden rounded-full border-2 border-white/70 bg-white/15 text-sm font-bold text-white transition duration-200 hover:bg-white/25 hover:brightness-110 hover:shadow-lg motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            <Avatar className="h-full w-full">
+              {account.avatarUrl && <AvatarImage src={account.avatarUrl} alt="" />}
+              <AvatarFallback className="bg-white/15 text-white">
+                {account.name.trim().slice(0, 1).toUpperCase() || <UserRound className="h-4 w-4" />}
+              </AvatarFallback>
+            </Avatar>
+          </button>
+          <div
+            id="profile-actions"
+            aria-label={t("navProfile")}
+            className={`absolute right-0 top-full z-50 w-max min-w-40 pt-2 transition-all duration-150 ease-out motion-reduce:transition-none ${
+              profileMenuOpen
+                ? "visible translate-y-0 opacity-100"
+                : "pointer-events-none invisible translate-y-1 opacity-0"
+            }`}
+          >
+            <div className="rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
+              <Link
+                to="/profile"
+                onClick={() => setProfileMenuOpen(false)}
+                className="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground"
+              >
+                <Pencil className="h-4 w-4" />
+                {t("profileEdit")}
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileMenuOpen(false);
+                  setHelpOpen(true);
+                }}
+                className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground"
+              >
+                <LifeBuoy className="h-4 w-4" />
+                {t("navHelp")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileMenuOpen(false);
+                  void supabase.auth
+                    .signOut()
+                    .then(({ error }) => {
+                      if (error) console.error("Could not sign out.", error);
+                    })
+                    .catch((error: unknown) => console.error("Could not sign out.", error));
+                }}
+                className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground"
+              >
+                <LogOut className="h-4 w-4" />
+                {t("logout")}
+              </button>
+            </div>
+          </div>
+        </div>
+      </>
     );
   return (
     <Link
@@ -59,7 +208,6 @@ function AuthButton() {
 
 export function SiteHeader({ nav = true }: { nav?: boolean }) {
   const { t } = useT();
-  const { setOpen: setHelpOpen } = useHelpWidget();
   const [open, setOpen] = useState(false);
   const items = [
     ["top", t("navHome")],
@@ -132,16 +280,7 @@ export function SiteHeader({ nav = true }: { nav?: boolean }) {
           </nav>
         )}
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => setHelpOpen(true)}
-            aria-label={t("navHelp")}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/40 px-2.5 text-xs font-semibold text-white transition hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-          >
-            <LifeBuoy className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">{t("navHelp")}</span>
-          </button>
           <LangSelect />
-          <AuthButton />
           {nav && (
             <button
               onClick={() => setOpen(!open)}
@@ -151,6 +290,7 @@ export function SiteHeader({ nav = true }: { nav?: boolean }) {
               {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
           )}
+          <AuthButton />
         </div>
       </div>
       {nav && open && (

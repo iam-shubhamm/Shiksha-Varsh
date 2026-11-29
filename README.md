@@ -18,6 +18,7 @@ ShikshaVerse is a full-stack React and TypeScript application built with **TanSt
 - **Quiz scoring** with local answer selection and retry behavior.
 - **Print/PDF-style study material** using the browser print workflow.
 - **Authentication** with sign-up, sign-in, sign-out, and password reset through Supabase Auth.
+- **Account profiles** with editable personal/professional details and private profile-photo uploads (up to 3 MB).
 - **Help requests** submitted through a validated support form.
 - **Responsive interface** with mobile navigation, loading states, retry states, and route-level error handling.
 
@@ -79,6 +80,8 @@ TanStack server functions     Supabase client
 |---|---|
 | `/` | Course landing page, course groups, FAQ, and help form |
 | `/auth` | Login, signup, and forgot-password flows |
+| `/history` | Signed-in user's saved study history and resume links |
+| `/profile` | Signed-in user's editable profile details and profile photo |
 | `/reset-password` | Password update after a recovery redirect |
 | `/class1`, `/class2` | Class-specific learning routes |
 | `/class3` | Class 3 board, subject, lecture, notes, and quiz routes |
@@ -159,11 +162,13 @@ If these variables are unset, chapter packs use local revision fallbacks, transl
 4. Review the SQL migrations in the repository's `drizzle` directory and apply them to the intended Supabase database using your database migration workflow.
 5. Confirm that Row-Level Security (RLS) is enabled and that the policies match the application's expected access patterns.
 
-The repository audit found three application tables:
+The repository migrations define these application tables:
 
 - `help_requests` — submitted support requests.
 - `chapter_packs` — cached chapter notes and quiz data.
 - `lesson_videos` — cached YouTube video IDs.
+- `study_history` — each signed-in user's recent study locations and completion status.
+- Supabase Storage bucket `avatars` — private profile photos, limited to 3 MB and readable/writable only by their owner.
 
 The audit did **not** verify the state of a live Supabase project or whether its migrations have already been applied.
 
@@ -196,6 +201,8 @@ The project uses Vitest. If a test script is defined in your `package.json`, run
 ```bash
 npx vitest run
 ```
+
+Profile photo uploads require applying `drizzle/migrations/0005_profile_avatars.sql` to the Supabase project. Profile text fields are stored in the signed-in user's Supabase Auth metadata.
 
 ## Testing and Build Verification
 
@@ -231,7 +238,7 @@ The following distinctions are important when evaluating the project:
 
 - The core course routes, static curriculum navigation, chapter UI, quiz logic, print workflow, authentication flows, help form, and automated tests are implemented in the audited source.
 - Chapter packs and translated text can be generated through TanStack server functions and an optional OpenAI-compatible AI endpoint.
-- The help widget opens automatically on the homepage and can be opened from the top-bar Help action on other pages. It still uses scripted local responses; a real AI chat assistant is not wired up.
+- The help widget stays closed on page load and can be opened from the top-bar Help action. It still uses scripted local responses; a real AI chat assistant is not wired up.
 - Lecture discovery currently parses YouTube search HTML. This is not a stable official API integration and may break if the external page changes.
 - Supabase tables, authentication, migrations, and Cloudflare deployment are configured in the codebase but were not verified against live services.
 - The development video-cache endpoint is intended for development and is disabled outside development mode.

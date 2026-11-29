@@ -14,6 +14,8 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as Class1RouteImport } from './routes/class1'
 import { Route as Class2RouteImport } from './routes/class2'
 import { Route as Class3RouteImport } from './routes/class3'
+import { Route as HistoryRouteImport } from './routes/history'
+import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as ApiFillLectureVideosRouteImport } from './routes/api/fill-lecture-videos'
 import { Route as Class3IndexRouteImport } from './routes/class3.index'
@@ -52,6 +54,16 @@ const Class2Route = Class2RouteImport.update({
 const Class3Route = Class3RouteImport.update({
   id: '/class3',
   path: '/class3',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HistoryRoute = HistoryRouteImport.update({
+  id: '/history',
+  path: '/history',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -132,6 +144,8 @@ export interface FileRoutesByFullPath {
   '/class1': typeof Class1Route
   '/class2': typeof Class2Route
   '/class3': typeof Class3RouteWithChildren
+  '/history': typeof HistoryRoute
+  '/profile': typeof ProfileRoute
   '/reset-password': typeof ResetPasswordRoute
   '/api/fill-lecture-videos': typeof ApiFillLectureVideosRoute
   '/class3/$board': typeof Class3BoardRoute
@@ -152,6 +166,8 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/class1': typeof Class1Route
   '/class2': typeof Class2Route
+  '/history': typeof HistoryRoute
+  '/profile': typeof ProfileRoute
   '/reset-password': typeof ResetPasswordRoute
   '/api/fill-lecture-videos': typeof ApiFillLectureVideosRoute
   '/class3/$board': typeof Class3BoardRoute
@@ -172,6 +188,8 @@ export interface FileRoutesById {
   '/class1': typeof Class1Route
   '/class2': typeof Class2Route
   '/class3': typeof Class3RouteWithChildren
+  '/history': typeof HistoryRoute
+  '/profile': typeof ProfileRoute
   '/reset-password': typeof ResetPasswordRoute
   '/api/fill-lecture-videos': typeof ApiFillLectureVideosRoute
   '/class3/$board': typeof Class3BoardRoute
@@ -195,6 +213,8 @@ export interface FileRouteTypes {
     | '/class1'
     | '/class2'
     | '/class3'
+    | '/history'
+    | '/profile'
     | '/reset-password'
     | '/api/fill-lecture-videos'
     | '/class3/$board'
@@ -215,6 +235,8 @@ export interface FileRouteTypes {
     | '/auth'
     | '/class1'
     | '/class2'
+    | '/history'
+    | '/profile'
     | '/reset-password'
     | '/api/fill-lecture-videos'
     | '/class3/$board'
@@ -234,6 +256,8 @@ export interface FileRouteTypes {
     | '/class1'
     | '/class2'
     | '/class3'
+    | '/history'
+    | '/profile'
     | '/reset-password'
     | '/api/fill-lecture-videos'
     | '/class3/$board'
@@ -256,6 +280,8 @@ export interface RootRouteChildren {
   Class1Route: typeof Class1Route
   Class2Route: typeof Class2Route
   Class3Route: typeof Class3RouteWithChildren
+  HistoryRoute: typeof HistoryRoute
+  ProfileRoute: typeof ProfileRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   ApiFillLectureVideosRoute: typeof ApiFillLectureVideosRoute
   LearnCourseRoute: typeof LearnCourseRouteWithChildren
@@ -297,6 +323,20 @@ declare module '@tanstack/react-router' {
       path: '/class3'
       fullPath: '/class3'
       preLoaderRoute: typeof Class3RouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/history': {
+      id: '/history'
+      path: '/history'
+      fullPath: '/history'
+      preLoaderRoute: typeof HistoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -456,6 +496,8 @@ const rootRouteChildren: RootRouteChildren = {
   Class1Route: Class1Route,
   Class2Route: Class2Route,
   Class3Route: Class3RouteWithChildren,
+  HistoryRoute: HistoryRoute,
+  ProfileRoute: ProfileRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   ApiFillLectureVideosRoute: ApiFillLectureVideosRoute,
   LearnCourseRoute: LearnCourseRouteWithChildren,

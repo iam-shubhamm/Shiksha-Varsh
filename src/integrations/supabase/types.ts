@@ -95,6 +95,45 @@ export type Database = {
         }
         Relationships: []
       }
+      study_history: {
+        Row: {
+          activity_key: string
+          completed_at: string | null
+          course: string
+          id: string
+          last_accessed_at: string
+          resume_path: string
+          status: "completed" | "in_progress"
+          subject: string
+          title: string
+          user_id: string
+        }
+        Insert: {
+          activity_key: string
+          completed_at?: string | null
+          course: string
+          id?: string
+          last_accessed_at?: string
+          resume_path: string
+          status?: "completed" | "in_progress"
+          subject: string
+          title: string
+          user_id: string
+        }
+        Update: {
+          activity_key?: string
+          completed_at?: string | null
+          course?: string
+          id?: string
+          last_accessed_at?: string
+          resume_path?: string
+          status?: "completed" | "in_progress"
+          subject?: string
+          title?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

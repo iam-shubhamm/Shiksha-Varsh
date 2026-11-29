@@ -2,11 +2,12 @@ import { LiteYouTube } from "@/components/LiteYouTube";
 import { LectureLangToggle, useLectureLang, useTranslated, type LectureLang } from "@/components/LectureLang";
 import { Button } from "@/components/ui/button";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { findLessonVideos } from "@/lib/classes/video.functions";
 import { useLang } from "@/lib/classes/class3-i18n";
 import { getBoard, getSubject, youtubeSearch, type Chapter } from "@/data/class3";
+import { getStudyResumePath, trackStudyProgress, updateStudyResumeLocation } from "@/lib/study-history";
 
 export const Route = createFileRoute("/class3/$board_/$subject")({
   loader: ({ params }) => {
@@ -46,8 +47,30 @@ function SubjectPage() {
   const [printAll, setPrintAll] = useState(false);
   const { t } = useLang();
   const [lang, setLang] = useLectureLang(subject?.id === "hindi" ? "hi" : "en");
+  const chapterList = subject?.chapters;
+  const chapter = subject?.chapters.find((c) => c.id === chapterId);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const savedChapter = params.get("chapter");
+    const savedStep = params.get("step");
+    if (savedChapter && chapterList?.some((item) => item.id === savedChapter)) setChapterId(savedChapter);
+    if (savedStep === "lecture" || savedStep === "pdf" || savedStep === "quiz") setStep(savedStep);
+  }, [chapterList]);
+  const progress = chapter && board && subject ? {
+    activity_key: `class:3:${board.id}:${subject.id}:chapter:${chapter.id}`,
+    title: chapter.title,
+    course: `Class 3 · ${board.name}`,
+    subject: subject.name,
+    resume_path: getStudyResumePath({ chapter: chapter.id, step }),
+  } : null;
+  useEffect(() => {
+    if (!chapter || !progress) return;
+    updateStudyResumeLocation({ chapter: chapter.id, step });
+    trackStudyProgress(progress);
+    // The chapter identity and selected learning mode determine the saved resume location.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chapter?.id, step, board?.id, subject?.id]);
   if (!board || !subject) return null;
-  const chapter = subject.chapters.find((c) => c.id === chapterId);
 
   return (
     <><main className="h-auto whitespace-normal mx-auto max-w-6xl px-5 py-12 print:p-0">
@@ -104,7 +127,7 @@ function SubjectPage() {
             <Button variant="plain" onClick={() => setChapterId(null)} className="h-auto whitespace-normal mb-4 text-sm font-semibold text-primary print:hidden">← All chapters</Button>
             {step === "lecture" && <Lecture chapter={chapter} board={board.name} subject={subject.name} lang={lang} />}
             {step === "pdf" && <Pdf chapter={chapter} board={board.name} subject={subject.name} lang={lang} />}
-            {step === "quiz" && <QuizLevels key={chapter.id} chapter={chapter} />}
+            {step === "quiz" && <QuizLevels key={chapter.id} chapter={chapter} onComplete={() => { if (progress) trackStudyProgress(progress, true); }} />}
           </>
         )}
       </section>
@@ -189,7 +212,7 @@ const levels = [
   { id: "hard", label: "🔴 Hard", from: 20, to: 30 },
 ] as const;
 
-function QuizLevels({ chapter }: { chapter: Chapter }) {
+function QuizLevels({ chapter, onComplete }: { chapter: Chapter; onComplete: () => void }) {
   const [lvl, setLvl] = useState<(typeof levels)[number]["id"]>("easy");
   const L = levels.find((l) => l.id === lvl) ?? levels[0];
   const sub = { ...chapter, quiz: chapter.quiz.slice(L.from, L.to) };
@@ -203,12 +226,12 @@ function QuizLevels({ chapter }: { chapter: Chapter }) {
           </Button>
         ))}
       </div>
-      <QuizView key={lvl} chapter={sub} level={L.label} />
+      <QuizView key={lvl} chapter={sub} level={L.label} onComplete={onComplete} />
     </div>
   );
 }
 
-function QuizView({ chapter, level }: { chapter: Chapter; level: string }) {
+function QuizView({ chapter, level, onComplete }: { chapter: Chapter; level: string; onComplete: () => void }) {
   const { t } = useLang();
   const [picked, setPicked] = useState<(number | null)[]>(chapter.quiz.map(() => null));
   const [submitted, setSubmitted] = useState(false);
@@ -243,7 +266,7 @@ function QuizView({ chapter, level }: { chapter: Chapter; level: string }) {
         ))}
       </div>
       {!submitted ? (
-        <Button variant="plain" onClick={() => setSubmitted(true)}
+        <Button variant="plain" onClick={() => { setSubmitted(true); onComplete(); }}
           className="h-auto whitespace-normal mt-6 w-full rounded-lg border-2 border-foreground bg-primary py-3 font-display text-xl font-bold text-primary-foreground shadow-pop">
           Submit ({answered}/{chapter.quiz.length})
         </Button>

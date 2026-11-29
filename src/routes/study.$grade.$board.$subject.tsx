@@ -1,5 +1,5 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChapterView, usePrefetchChapterVideos, type Step } from "@/components/ChapterStudy";
 import { Button } from "@/components/ui/button";
 import { LectureLangToggle, useLectureLang, useTranslated, type LectureLang } from "@/components/LectureLang";
@@ -33,6 +33,13 @@ function SubjectPage() {
   const [step, setStep] = useState<Step>("lecture");
   const [idx, setIdx] = useState<number | null>(null);
   const [lang, setLang] = useLectureLang(subject.id === "hindi" ? "hi" : "en");
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const chapter = Number(params.get("chapter"));
+    const savedStep = params.get("step");
+    if (Number.isInteger(chapter) && chapter >= 0 && chapter < subject.chapters.length) setIdx(chapter);
+    if (savedStep === "lecture" || savedStep === "pdf" || savedStep === "quiz") setStep(savedStep);
+  }, [grade, board, subject.id, subject.chapters.length]);
   usePrefetchChapterVideos(grade, subject, lang);
   return (
     <main className="mx-auto max-w-6xl px-5 py-12 print:p-0">

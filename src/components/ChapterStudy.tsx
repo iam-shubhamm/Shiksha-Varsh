@@ -8,10 +8,11 @@ import { lectureSearch, videoCacheKey } from "@/lib/classes/lecture-queries";
 import { getChapterPack, type ChapterPack } from "@/lib/classes/chapter-pack.functions";
 import { getPrimarySubject } from "@/data/primary-curriculum";
 import { getUpperSubject, UPPER_BOARDS, type UpperBoard, type UpperSubject } from "@/data/upper/curriculum";
+import { getStudyResumePath, trackStudyProgress, updateStudyResumeLocation } from "@/lib/study-history";
 export type Step = "lecture" | "pdf" | "quiz";
 export type AdvancedStudyContext = { course: string; track: string; label: string };
 function usePack(grade: number, board: string, subject: string, chapter: number, title: string | undefined, advanced?: AdvancedStudyContext) {
-  return useQuery({ queryKey: ["chapter-pack", grade, advanced ? `${advanced.course}:${advanced.track}` : board === "icse" && grade >= 9 ? "icse" : "ncert", subject, chapter, title], queryFn: () => getChapterPack({ data: { grade, board, subject, chapter, ...(advanced ? { course: advanced.course, track: advanced.track } : {}) } }), staleTime: Infinity, retry: false });
+  return useQuery({ queryKey: ["chapter-pack", grade, advanced ? `${advanced.course}:${advanced.track}` : board === "icse" && grade >= 9 ? "icse" : "ncert", subject, chapter, title], queryFn: () => getChapterPack({ data: { grade, board, subject, chapter, ...(advanced ? { course: advanced.course, track: advanced.track } : {}) } }), enabled: Boolean(title), staleTime: Infinity, retry: false });
 }
 
 const videoOptions = (query: string, lang: "en" | "hi", fallback: string) => ({ queryKey: ["lesson-videos", lang, query], queryFn: () => findLessonVideos({ data: { query, lang, fallback } }), staleTime: Infinity });
@@ -44,13 +45,29 @@ export function usePrefetchChapterVideos(grade: number, subject: UpperSubject | 
   }, [qc, grade, l, key]);
 }
 
-export function ChapterView({ grade, board, subject, idx, step, lang, advanced }: { grade: number; board: UpperBoard; subject: UpperSubject; idx: number; step: Step; lang: LectureLang; advanced?: AdvancedStudyContext }) {
+export function ChapterView({ grade, board, subject, idx, step, lang, advanced, courseLabel, resumeParams = {} }: { grade: number; board: UpperBoard; subject: UpperSubject; idx: number; step: Step; lang: LectureLang; advanced?: AdvancedStudyContext; courseLabel?: string; resumeParams?: Record<string, string> }) {
   const title = subject.chapters[idx];
+  const progress = {
+    activity_key: `${advanced ? `course:${advanced.course}:${advanced.track}` : `class:${grade}:${board}`}:${subject.id}:chapter:${idx}`,
+    title: `Chapter ${idx + 1}: ${title}`,
+    course: advanced?.label ?? courseLabel ?? `Class ${grade} · ${UPPER_BOARDS[board]}`,
+    subject: subject.name,
+    resume_path: typeof window === "undefined" ? "/" : getStudyResumePath({ ...resumeParams, chapter: String(idx), step }),
+  };
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    updateStudyResumeLocation({ ...resumeParams, chapter: String(idx), step });
+    trackStudyProgress(progress);
+    // The progress identity is the chapter and the selected learning step.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [grade, board, subject.id, idx, step, advanced?.course, advanced?.track]);
+  const complete = () => trackStudyProgress(progress, true);
   const { data: pack, isLoading, refetch, isFetching } = usePack(grade, board, subject.id, idx, title, advanced);
   const body = isLoading ? <p className="mt-4 animate-pulse rounded-lg bg-muted p-6 text-center text-muted-foreground">📚 Chapter tayaar ho raha hai… (pehli baar kuch samay lag sakta hai)</p>
     : !pack ? <div className="mt-4 rounded-lg border-2 border-dashed border-primary/30 bg-muted p-6 text-center">Notes abhi load nahi hue. <Button variant="plain" disabled={isFetching} onClick={() => refetch()} className="h-auto ml-2 rounded-full bg-primary px-4 py-1 font-bold text-primary-foreground">{isFetching ? "Loading…" : "Try again"}</Button></div>
     : null;
-  if (step === "quiz") return <div><h2 data-reveal className="font-display text-2xl font-bold">🧠 {title}</h2>{body ?? <QuizLevels pack={pack as ChapterPack} />}</div>;
+  if (!title) return <p role="alert" className="mt-4 text-sm text-destructive">This chapter could not be found.</p>;
+  if (step === "quiz") return <div><h2 data-reveal className="font-display text-2xl font-bold">🧠 {title}</h2>{body ?? <QuizLevels pack={pack as ChapterPack} onComplete={complete} />}</div>;
   return (
     <div>
       <p data-reveal className="text-sm text-muted-foreground">{advanced?.label ?? `Class ${grade} · ${UPPER_BOARDS[board]}`} · {subject.name}</p>
@@ -147,18 +164,18 @@ function VideoPlayer({ query, lang, fallback }: { query: string; lang: "en" | "h
 
 const levels = [{ id: "easy", label: "🟢 Easy", from: 0, to: 5 }, { id: "medium", label: "🟡 Medium", from: 5, to: 10 }, { id: "hard", label: "🔴 Hard", from: 10, to: 15 }] as const;
 
-function QuizLevels({ pack }: { pack: ChapterPack }) {
+function QuizLevels({ pack, onComplete }: { pack: ChapterPack; onComplete: () => void }) {
   const [lvl, setLvl] = useState(0);
   const L = levels[lvl] ?? levels[0];
   return (
     <div className="mt-4">
       <div className="mb-5 grid grid-cols-3 gap-2">{levels.map((l, k) => <Button variant="plain" key={l.id} onClick={() => setLvl(k)} className={`h-auto rounded-lg border-2 border-border py-2 font-bold ${lvl === k ? "bg-primary text-primary-foreground" : "bg-card"}`}>{l.label}</Button>)}</div>
-      <Quiz key={lvl} quiz={pack.quiz.slice(L.from, L.to)} />
+      <Quiz key={lvl} quiz={pack.quiz.slice(L.from, L.to)} onComplete={onComplete} />
     </div>
   );
 }
 
-function Quiz({ quiz }: { quiz: ChapterPack["quiz"] }) {
+function Quiz({ quiz, onComplete }: { quiz: ChapterPack["quiz"]; onComplete: () => void }) {
   const [picked, setPicked] = useState<(number | null)[]>(quiz.map(() => null));
   const [done, setDone] = useState(false);
   const score = picked.filter((p, i) => p === quiz[i]?.answer).length;
@@ -178,7 +195,7 @@ function Quiz({ quiz }: { quiz: ChapterPack["quiz"] }) {
           </div>
         ))}
       </div>
-      {!done ? <Button variant="plain" onClick={() => setDone(true)} className="h-auto mt-6 w-full rounded-lg bg-primary py-3 font-display text-xl font-bold text-primary-foreground shadow-pop">Submit ({picked.filter((p) => p !== null).length}/{quiz.length})</Button>
+      {!done ? <Button variant="plain" onClick={() => { setDone(true); onComplete(); }} className="h-auto mt-6 w-full rounded-lg bg-primary py-3 font-display text-xl font-bold text-primary-foreground shadow-pop">Submit ({picked.filter((p) => p !== null).length}/{quiz.length})</Button>
         : <div className="mt-6 flex items-center justify-between rounded-lg bg-accent p-4 font-display text-xl font-bold text-accent-foreground">Score: {score}/{quiz.length} {score === quiz.length ? "🎉" : "👍"}<Button variant="plain" onClick={() => { setPicked(quiz.map(() => null)); setDone(false); }} className="h-auto rounded-lg bg-primary px-4 py-1 text-base text-primary-foreground">Retry</Button></div>}
     </div>
   );
